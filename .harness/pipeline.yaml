@@ -4,7 +4,7 @@ modules:
       build_backend:
         name: "Order Service Backend Build"
         type: build
-        description: "Builds, tests, and packages the order service backend as an immutable Docker image."
+        description: "Builds, tests, and packages the Java backend as an immutable Docker image."
         spec:
           os: linux
           resources:
@@ -53,6 +53,7 @@ modules:
               context: "docker/"
               dockerfile: "docker/Dockerfile"
               repoName: "order-service"
+              immutable: true
               tags:
               - "latest"
               additionalTags:
