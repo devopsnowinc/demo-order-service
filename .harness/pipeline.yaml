@@ -1,0 +1,107 @@
+modules:
+  order_service:
+    pipelines:
+      build_backend:
+        name: "Order Service Backend Build"
+        type: build
+        description: "Builds, tests, and packages the order service backend as an immutable Docker image."
+        spec:
+          os: linux
+          resources:
+            cpu: "2000m"
+            memory: "4Gi"
+          variables:
+            MAVEN_OPTS: "-Xmx2g"
+            JAVA_TOOL_OPTIONS: "-XX:+UseContainerSupport"
+          commands:
+          - type: build
+            name: Maven Cache Restore
+            image: maven:3.8-openjdk-17
+            spec:
+              command: |
+                if [ -d "/cache/.m2" ]; then
+                  cp -r /cache/.m2 ~/.m2
+                fi
+          - type: build
+            name: Compile and Test
+            image: maven:3.8-openjdk-17
+            spec:
+              command: |
+                mvn clean compile test
+              testReportPaths:
+              - "target/surefire-reports/*.xml"
+          - type: build
+            name: Package Application
+            image: maven:3.8-openjdk-17
+            spec:
+              command: |
+                mvn package -DskipTests
+                JAR_VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+                export JAR_VERSION
+                ls -la target/
+              outputVariables:
+              - JAR_VERSION
+          - type: build
+            name: Prepare Docker Context
+            image: maven:3.8-openjdk-17
+            spec:
+              command: |
+                echo "Using JAR version: ${JAR_VERSION}"
+                cp target/*.jar docker/app.jar
+          artifacts:
+            docker:
+              context: "docker/"
+              dockerfile: "docker/Dockerfile"
+              repoName: "order-service"
+              tags:
+              - "latest"
+              additionalTags:
+                primaryTags:
+                - "stable"
+                - "v${BUILD_NUMBER}"
+                - "${JAR_VERSION}"
+                branchTags:
+                - "branch-${BRANCH_NAME}"
+                prTags:
+                - "pr-${PR_NUMBER}"
+                tagTags:
+                - "${TAG_NAME}"
+          triggers:
+          - type: commit
+            name: "Production Build"
+            description: "Build and deploy production releases"
+            enabled: true
+            pushArtifact: true
+            triggerDeployment: true
+            spec:
+              branch: main
+              condition:
+                type: Regex
+                value: ^(?!\.harness/)(?!terraform/)(?!docs/).*
+          - type: pr
+            name: "PR Testing Build"
+            description: "Build PRs for testing without deployment"
+            enabled: true
+            pushArtifact: false
+            spec:
+              targetBranch: main
+              condition:
+                type: Regex
+                value: ^(?!\.harness/).*
+          - type: tag
+            name: "Release Build"
+            description: "Build release artifacts on version tags"
+            enabled: true
+            pushArtifact: true
+            triggerDeployment: true
+            spec: {}
+          - type: commit
+            name: "Release Branch Build"
+            description: "Build release candidates"
+            enabled: true
+            pushArtifact: true
+            spec:
+              branch: release/*
+              condition:
+                type: Regex
+                value: ^(?!\.harness/)(?!docs/).*
