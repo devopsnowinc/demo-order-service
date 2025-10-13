@@ -4,8 +4,9 @@ modules:
       build_backend:
         name: "Order Service Backend Build"
         type: build
-        description: "Builds, tests, and packages the order service backend as an immutable Docker image."
+        description: "Builds, tests, and packages the Java backend as an immutable Docker image."
         spec:
+          path: "."
           os: linux
           resources:
             cpu: "2000m"
@@ -52,7 +53,8 @@ modules:
             docker:
               context: "docker/"
               dockerfile: "docker/Dockerfile"
-              repoName: "order-service"
+              repoName: "order-service-backend"
+              immutable: true
               tags:
               - "latest"
               additionalTags:
@@ -95,13 +97,3 @@ modules:
             pushArtifact: true
             triggerDeployment: true
             spec: {}
-          - type: commit
-            name: "Release Branch Build"
-            description: "Build release candidates"
-            enabled: true
-            pushArtifact: true
-            spec:
-              branch: release/*
-              condition:
-                type: Regex
-                value: ^(?!\.harness/)(?!docs/).*
