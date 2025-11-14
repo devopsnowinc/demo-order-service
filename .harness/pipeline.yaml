@@ -1,0 +1,64 @@
+modules:
+  demo_order_service:
+    pipelines:
+      build_backend:
+        name: "Backend Build & Dockerize"
+        type: build
+        description: "Builds, tests, and packages the backend as an immutable Docker image."
+        spec:
+          os: linux
+          architecture: amd64
+          resources:
+            cpu: "2000m"
+            memory: "4Gi"
+          commands:
+            - type: build
+              name: Install Dependencies
+              image: maven:3.8-openjdk-17
+              spec:
+                command: |
+                  mvn clean install -DskipTests
+            - type: build
+              name: Run Tests
+              image: maven:3.8-openjdk-17
+              spec:
+                command: |
+                  mvn test
+                testReportPaths:
+                  - "target/surefire-reports/*.xml"
+            - type: build
+              name: Build Docker Image
+              image: docker:24.0.5
+              spec:
+                command: |
+                  docker build -t $DOCKER_REGISTRY/demo-order-service:$BUILD_NUMBER .
+          artifacts:
+            docker:
+              context: "."
+              dockerfile: "Dockerfile"
+              repoName: "demo-order-service"
+              additionalTags:
+                primaryTags:
+                  - "stable"
+                  - "v${BUILD_NUMBER}"
+                branchTags:
+                  - "branch-${BRANCH_NAME}"
+                prTags:
+                  - "pr-${PR_NUMBER}"
+                tagTags:
+                  - "${TAG_NAME}"
+          triggers:
+            - type: commit
+              name: "Build on Commit"
+              enabled: true
+              pushArtifact: true
+              spec:
+                branch: main
+                condition:
+                  type: Regex
+                  value: ^(?!\.harness/)(?!terraform/).*
+            - type: tag
+              name: "Build on Tag"
+              enabled: true
+              pushArtifact: true
+              spec: {}
